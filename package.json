@@ -34,7 +34,8 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-dropzone": "^14.4.1",
-    "react-markdown": "^9.0.1"
+    "react-markdown": "^9.0.1",
+    "remark-gfm": "^4.0.1"
   },
   "overrides": {
     "zod": "^4.6.6"

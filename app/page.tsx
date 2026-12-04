@@ -16,9 +16,11 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDropzone, type DropEvent } from 'react-dropzone';
 import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import DocumentTree from './components/DocumentTree';
 import PasswordGate from './components/PasswordGate';
 import SetupDiagnostics from './components/SetupDiagnostics';
+import SourceText from './components/SourceText';
 import SettingsModal, { loadSettings } from './components/SettingsModal';
 import type {
   ChatResponse,
@@ -31,6 +33,7 @@ import type {
   UploadResponse,
 } from './types';
 import { DEFAULT_SETTINGS } from './types';
+import { CHAT_KEY, readStoredChat } from '@/lib/chat-history';
 import { summarizeUploads } from '@/lib/upload-summary';
 import {
   DESELECTED_KEY,
@@ -117,6 +120,8 @@ function writeStoredList(key: string, list: string[]): void {
 
 export default function Home() {
   const [messages, setMessages] = useState<Message[]>([]);
+  // Nothing is saved until the stored chat has been read, or the empty first render would wipe it.
+  const [chatRestored, setChatRestored] = useState(false);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [documents, setDocuments] = useState<Document[]>([]);
@@ -214,6 +219,28 @@ export default function Home() {
     foldersRef.current = readStoredList(FOLDERS_KEY);
     setFolders(foldersRef.current);
   }, []);
+
+  // Bring back the conversation this browser saved, then keep the saved copy current.
+  useEffect(() => {
+    try {
+      // Same reason as the settings above: localStorage only exists in the browser.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setMessages(readStoredChat(localStorage.getItem(CHAT_KEY)));
+    } catch {
+      // Storage is unavailable: start with an empty chat.
+    }
+    setChatRestored(true);
+  }, []);
+
+  useEffect(() => {
+    if (!chatRestored) return;
+    try {
+      if (messages.length === 0) localStorage.removeItem(CHAT_KEY);
+      else localStorage.setItem(CHAT_KEY, JSON.stringify(messages));
+    } catch {
+      // Storage is full or unavailable: the chat still works for this visit.
+    }
+  }, [messages, chatRestored]);
 
   useEffect(() => {
     documentsRef.current = documents;
@@ -958,7 +985,9 @@ export default function Home() {
                           msg.role === 'user' ? 'text-white' : 'text-slate-700'
                         }`}
                       >
-                        <ReactMarkdown>{msg.content}</ReactMarkdown>
+                        <ReactMarkdown remarkPlugins={[[remarkGfm, { singleTilde: false }]]}>
+                          {msg.content}
+                        </ReactMarkdown>
                       </div>
                       {msg.sources && msg.sources.length > 0 && (
                         <div className="mt-4 pt-4 border-t border-slate-200">
@@ -998,11 +1027,7 @@ export default function Home() {
                                       {Math.round(source.score * 100)}%
                                     </span>
                                   </div>
-                                  {source.text && (
-                                    <p className="text-xs text-slate-600 leading-relaxed italic border-l-2 border-columbia-300 pl-3 py-1 bg-white/50 rounded">
-                                      &ldquo;{source.text.length > 200 ? source.text.substring(0, 200) + '...' : source.text}&rdquo;
-                                    </p>
-                                  )}
+                                  {source.text && <SourceText text={source.text} />}
                                 </div>
                               ))}
                             </div>
